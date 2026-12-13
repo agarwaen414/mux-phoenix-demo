@@ -43,11 +43,21 @@ defmodule MuxWebhookReceiverWeb.DashboardLive do
         <.header>
           Assets
           <:subtitle>Current state of each Mux asset, built from webhook events.</:subtitle>
+          <:actions>
+            <.button navigate={~p"/uploads/new"} variant="primary">
+              <.icon name="hero-arrow-up-tray" class="size-4" /> Upload a video
+            </.button>
+          </:actions>
         </.header>
 
         <.table id="assets" rows={@streams.assets}>
           <:col :let={{_id, asset}} label="Asset ID">
-            <span class="font-mono text-xs">{asset.mux_asset_id}</span>
+            <.link
+              navigate={~p"/assets/#{asset.mux_asset_id}"}
+              class="font-mono text-xs text-primary hover:underline"
+            >
+              {asset.mux_asset_id}
+            </.link>
           </:col>
           <:col :let={{_id, asset}} label="Status">
             <.status_badge status={asset.status} />

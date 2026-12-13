@@ -1,6 +1,6 @@
 # Mux Webhook Receiver
 
-A small Phoenix + LiveView app that receives [Mux Video](https://www.mux.com/) webhooks, verifies and stores them, processes them in the background, and shows events and assets on a live dashboard.
+A small Phoenix + LiveView app that receives [Mux Video](https://www.mux.com/) webhooks, verifies and stores them, processes them in the background, and shows events and assets on a live dashboard. You can also upload a video from the browser with Mux Direct Uploads and watch it with Mux Player once it's ready.
 
 It is meant as a clear example of handling third-party webhooks correctly:
 
@@ -9,16 +9,17 @@ It is meant as a clear example of handling third-party webhooks correctly:
 - **Fast.** The endpoint stores the event, enqueues an [Oban](https://hexdocs.pm/oban) job and returns `200`. Processing happens asynchronously, with retries.
 - **Order-independent.** Assets end up in the right state even when events arrive out of order (e.g. `ready` before `created`).
 - **Observable.** A LiveView dashboard lists recent events (with processing status and errors) and assets, and updates in real time over PubSub.
+- **End to end.** `/uploads/new` sends a file from the browser straight to Mux, then follows the resulting asset through the webhook pipeline to `/assets/:id`, where Mux Player plays it as soon as it's ready.
 
 Handled event types: `video.asset.created`, `video.asset.ready`, `video.asset.errored`, `video.upload.asset_created`. All other types are stored and marked `skipped`.
 
 ## Setup
 
-Requirements: Elixir 1.20 / OTP 29 (see `.tool-versions`) and PostgreSQL.
+Requirements: Elixir 1.20 / OTP 29, Node.js (for the browser packages; versions in `.tool-versions`) and PostgreSQL.
 
 ```sh
 cp .env.example dev.env   # then fill in your Mux credentials
-mix setup                 # deps, database, assets
+mix setup                 # deps, database, npm packages, assets
 mix phx.server
 ```
 
@@ -28,7 +29,7 @@ Open <http://localhost:4000> for the dashboard.
 
 | Variable | Purpose |
 | --- | --- |
-| `MUX_TOKEN_ID`, `MUX_TOKEN_SECRET` | Mux API access token (used for direct uploads). |
+| `MUX_TOKEN_ID`, `MUX_TOKEN_SECRET` | Mux API access token, used to create direct uploads. Needs **Mux Video Read + Write** only. Create it in the same Mux environment as your webhook. |
 | `MUX_WEBHOOK_SECRET` | Signing secret of your webhook endpoint. **Required**: without it every webhook is rejected. |
 | `MUX_WEBHOOK_TOLERANCE_SECONDS` | Optional. Max age of a signed timestamp, in seconds. Default `300`. |
 | `PGUSER`, `PGPASSWORD`, `PGHOST` | Optional. Local Postgres connection (default `postgres`/`postgres`@`localhost`). |
@@ -93,7 +94,9 @@ mix credo --strict
 mix precommit                # all of the above plus compile --warnings-as-errors
 ```
 
-CI (`.github/workflows/ci.yml`) runs compile with warnings as errors, the format check, Credo and the tests against Postgres.
+CI (`.github/workflows/ci.yml`) runs compile with warnings as errors, the format check, Credo and the tests against Postgres. It then installs the npm packages and builds the JS/CSS bundles, so broken browser imports fail the build too.
+
+The tests never touch the network. The Mux API client is behind a behaviour (`Mux.Client`). LiveView tests use a Mox mock of it, and the real `Mux.HTTPClient` is tested against a `Req.Test` stub that checks the exact request sent to Mux.
 
 ## How it fits together
 
@@ -115,7 +118,19 @@ Workers.ProcessWebhookEvent        retries with backoff; records last_error; :fa
 Videos.apply_asset_snapshot/2      newest-wins upsert under a row lock
 Videos.link_upload/1               records upload_id
   │
-  ▼  Phoenix.PubSub → DashboardLive (streams)
+  ▼  Phoenix.PubSub → DashboardLive (streams), UploadLive, AssetLive
+```
+
+Uploading and playback (`/uploads/new` → `/assets/:id`):
+
+```
+UploadLive  ── external upload preflight ──▶  Mux.Client.create_direct_upload/1
+   │                                          POST /video/v1/uploads → {id, url}
+   │  UpChunk (browser) ── chunked PUT ──▶  Mux storage (file never touches our server)
+   │
+   │  Mux ── video.upload.asset_created ──▶  webhook pipeline ──▶ PubSub {:asset_saved, asset}
+   ▼
+AssetLive   "processing…" until video.asset.ready, then <mux-player playback-id=…>
 ```
 
 | Module | Role |
@@ -128,6 +143,10 @@ Videos.link_upload/1               records upload_id
 | `Webhooks.Handler` | Maps event types to domain updates. |
 | `Videos` / `Videos.Asset` | Asset state built from events, with out-of-order handling. |
 | `MuxWebhookReceiverWeb.DashboardLive` | Real-time dashboard. |
+| `Mux.Client` / `Mux.HTTPClient` | Behaviour for the Mux API and its `Req` implementation. |
+| `MuxWebhookReceiverWeb.UploadLive` | Direct upload page (LiveView external upload + UpChunk). |
+| `MuxWebhookReceiverWeb.AssetLive` | Asset page with live status and Mux Player. |
+| `assets/js/uploaders.js` | The `UpChunk` LiveView uploader. |
 
 ## Design decisions
 
@@ -168,3 +187,13 @@ Delivery order is not guaranteed, and retries make reordering likely. Instead of
 - `video.upload.asset_created` describes the *upload* (`data.id` is the upload id, `data.asset_id` the asset). It only records `upload_id` and takes no part in status ordering, so it can arrive before, between or after the asset events.
 
 Tests cover every delivery order of `created`, `ready` and the upload event.
+
+### Uploads and playback
+
+- **Direct Uploads keep secrets and bytes off the browser path.** The server creates the upload with the API token and hands the browser only a one-time URL. The browser then sends the file straight to Mux, so large files never pass through (or tie up) the Phoenix server.
+- **LiveView external uploads + UpChunk.** LiveView's `external:` upload option calls the presign function only when the user submits, and reports progress natively. [UpChunk](https://github.com/muxinc/upchunk) (Mux's uploader) sends the file in resumable chunks with retries, which is what Mux recommends for browser uploads.
+- **Narrow CORS.** The upload's `cors_origin` is the app's own URL rather than `*`, so only this site's pages can use the upload URL.
+- **No uploads table.** The upload page remembers its upload id and waits for `video.upload.asset_created` to arrive through the normal webhook pipeline, then navigates to the asset. There is no polling of the Mux API. If the webhook happens to arrive before the browser reports completion, the page checks the database once and goes straight to the asset. The trade-off: reloading the upload page mid-processing loses the "waiting" view, but the asset still appears on the dashboard.
+- **Player.** `AssetLive` shows a processing state until `video.asset.ready` is applied, then renders `<mux-player>` with the public playback ID. The player sits in a `phx-update="ignore"` container so LiveView never patches the web component's DOM. Assets with only a signed playback ID aren't played (that would need signing keys and tokens).
+- **Mux client boundary.** All Mux API calls go through the `Mux.Client` behaviour; the implementation is chosen by config. That keeps HTTP details in one module and lets tests swap in Mox. Creating an upload isn't idempotent, so the client doesn't retry it (Req only retries safe methods by default); a failure is shown to the user instead.
+- **Note on Mux Player.** Mux's docs now describe Mux Player for Web as being in maintenance mode and recommend Video.js for new web players. This demo uses Mux Player as specified; swapping it is limited to `AssetLive`'s template and one import in `app.js`. Mux Player also makes the JS bundle fairly large (about 380 KB gzipped); loading it only on the asset page would be a reasonable next step.

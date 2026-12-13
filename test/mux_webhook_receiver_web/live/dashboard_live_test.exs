@@ -16,6 +16,16 @@ defmodule MuxWebhookReceiverWeb.DashboardLiveTest do
     assert has_element?(view, "#assets", "pb_asset_list")
   end
 
+  test "links to the upload page and to each asset", %{conn: conn} do
+    {:ok, _asset, :applied} =
+      MuxWebhookReceiver.Videos.apply_asset_snapshot(asset_data("asset_link", "ready"), nil)
+
+    {:ok, view, _html} = live(conn, ~p"/")
+
+    assert has_element?(view, ~s(a[href="/uploads/new"]))
+    assert has_element?(view, ~s(a[href="/assets/asset_link"]))
+  end
+
   test "updates in real time as events arrive and are processed", %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/")
     refute has_element?(view, "#assets", "asset_live")
