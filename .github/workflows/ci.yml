@@ -51,7 +51,20 @@ jobs:
       - run: mix compile --warnings-as-errors
       - run: mix format --check-formatted
       - run: mix credo --strict
-      - run: mix test
+
+      # Runs the test suite once with coverage. Prints a per-file summary to
+      # the log and fails if total coverage drops below `minimum_coverage`
+      # in coveralls.json.
+      - name: Test with coverage
+        run: mix coveralls.html
+
+      - name: Upload coverage report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-report
+          path: cover/excoveralls.html
+          if-no-files-found: ignore
 
       # Catches broken JS imports (UpChunk, Mux Player) that the Elixir
       # tests can't see.
