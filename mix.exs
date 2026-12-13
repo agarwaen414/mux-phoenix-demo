@@ -34,6 +34,7 @@ defmodule MuxWebhookReceiver.MixProject do
         "coveralls.detail": :test,
         "coveralls.post": :test,
         "coveralls.html": :test,
+        "coveralls.json": :test,
         "coveralls.cobertura": :test
       ]
     ]
