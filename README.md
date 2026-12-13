@@ -89,12 +89,13 @@ Send it twice to see the duplicate handling (`{"status":"duplicate"}`).
 
 ```sh
 mix test                     # ExUnit suite
+mix coveralls                # tests with a coverage summary (mix coveralls.html → cover/excoveralls.html)
 mix format --check-formatted
 mix credo --strict
 mix precommit                # all of the above plus compile --warnings-as-errors
 ```
 
-CI (`.github/workflows/ci.yml`) runs compile with warnings as errors, the format check, Credo and the tests against Postgres. It then installs the npm packages and builds the JS/CSS bundles, so broken browser imports fail the build too.
+CI (`.github/workflows/ci.yml`) runs compile with warnings as errors, the format check, Credo and the tests against Postgres. Tests run with [ExCoveralls](https://hexdocs.pm/excoveralls): the per-file summary is in the job log, the HTML report is uploaded as the `coverage-report` artifact, and the build fails if total coverage drops below `minimum_coverage` in `coveralls.json` (test support files are excluded). It then installs the npm packages and builds the JS/CSS bundles, so broken browser imports fail the build too.
 
 The tests never touch the network. The Mux API client is behind a behaviour (`Mux.Client`). LiveView tests use a Mox mock of it, and the real `Mux.HTTPClient` is tested against a `Req.Test` stub that checks the exact request sent to Mux.
 
