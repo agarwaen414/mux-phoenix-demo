@@ -24,10 +24,17 @@ config :mux_webhook_receiver, MuxWebhookReceiverWeb.Endpoint,
 # with Oban.Testing.perform_job/3 or drain_jobs.
 config :mux_webhook_receiver, Oban, testing: :manual
 
-# A fixed, fake signing secret so tests can produce valid signatures.
+# Fixed, fake credentials so tests can produce valid signatures. HTTP calls
+# made by Mux.HTTPClient are routed to a Req.Test stub instead of the network.
 config :mux_webhook_receiver, :mux,
+  token_id: "test_token_id",
+  token_secret: "test_token_secret",
   webhook_secret: "test_webhook_secret",
-  webhook_tolerance_seconds: 300
+  webhook_tolerance_seconds: 300,
+  req_options: [plug: {Req.Test, MuxWebhookReceiver.Mux.HTTPClient}, retry: false]
+
+# Everything else talks to the Mux API through a Mox mock.
+config :mux_webhook_receiver, :mux_client, MuxWebhookReceiver.Mux.ClientMock
 
 # Print only warnings and errors during test
 config :logger, level: :warning

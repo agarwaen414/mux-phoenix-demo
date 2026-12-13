@@ -1,0 +1,9 @@
+{
+  "name": "mux_webhook_receiver_assets",
+  "private": true,
+  "description": "Browser dependencies bundled by esbuild (see config/config.exs).",
+  "dependencies": {
+    "@mux/mux-player": "^3.14.1",
+    "@mux/upchunk": "^3.5.0"
+  }
+}

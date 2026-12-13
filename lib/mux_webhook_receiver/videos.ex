@@ -73,6 +73,14 @@ defmodule MuxWebhookReceiver.Videos do
   @spec get_asset_by_mux_id(String.t()) :: Asset.t() | nil
   def get_asset_by_mux_id(mux_asset_id), do: Repo.get_by(Asset, mux_asset_id: mux_asset_id)
 
+  @doc "Like `get_asset_by_mux_id/1`, but raises `Ecto.NoResultsError` (a 404) if missing."
+  @spec get_asset_by_mux_id!(String.t()) :: Asset.t()
+  def get_asset_by_mux_id!(mux_asset_id), do: Repo.get_by!(Asset, mux_asset_id: mux_asset_id)
+
+  @doc "The asset created from a direct upload, once Mux has told us about it."
+  @spec get_asset_by_upload_id(String.t()) :: Asset.t() | nil
+  def get_asset_by_upload_id(upload_id), do: Repo.get_by(Asset, upload_id: upload_id)
+
   @doc "Most recently updated assets first."
   @spec list_recent_assets(pos_integer()) :: [Asset.t()]
   def list_recent_assets(limit \\ 50) do

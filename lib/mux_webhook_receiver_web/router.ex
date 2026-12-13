@@ -20,6 +20,8 @@ defmodule MuxWebhookReceiverWeb.Router do
     pipe_through :browser
 
     live "/", DashboardLive, :index
+    live "/uploads/new", UploadLive, :new
+    live "/assets/:id", AssetLive, :show
   end
 
   scope "/webhooks", MuxWebhookReceiverWeb do
