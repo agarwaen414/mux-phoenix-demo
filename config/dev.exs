@@ -2,9 +2,10 @@ import Config
 
 # Configure your database
 config :mux_webhook_receiver, MuxWebhookReceiver.Repo,
-  username: System.get_env("PGUSER", "postgres"),
-  password: System.get_env("PGPASSWORD", "postgres"),
-  hostname: System.get_env("PGHOST", "localhost"),
+  # Credentials can be overridden from dev.env; see config/runtime.exs.
+  username: "postgres",
+  password: "postgres",
+  hostname: "localhost",
   database: "mux_webhook_receiver_dev",
   stacktrace: true,
   show_sensitive_data_on_connection_error: true,

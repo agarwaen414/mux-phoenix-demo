@@ -1,4 +1,15 @@
 import Config
+import Dotenvy
+
+# In dev, settings are read from a git-ignored `dev.env` file in the project
+# root (copy .env.example), so secrets never have to be exported into your
+# shell. The file is deliberately not named `.env`: the Mux CLI loads `.env`
+# from the current directory, and its MUX_TOKEN_ID/MUX_TOKEN_SECRET would
+# override the CLI's own login.
+# Real environment variables are listed last, so they still take precedence.
+# Other environments read only real environment variables.
+env_files = if config_env() == :dev, do: [Path.expand("../dev.env", __DIR__)], else: []
+source!(env_files ++ [System.get_env()])
 
 # config/runtime.exs is executed for all environments, including
 # during releases. It is executed after compilation and before the
@@ -27,14 +38,18 @@ config :mux_webhook_receiver, MuxWebhookReceiverWeb.Endpoint,
 # are never committed. The test environment uses fixed fakes from test.exs.
 if config_env() != :test do
   config :mux_webhook_receiver, :mux,
-    token_id: System.get_env("MUX_TOKEN_ID"),
-    token_secret: System.get_env("MUX_TOKEN_SECRET"),
-    webhook_secret: System.get_env("MUX_WEBHOOK_SECRET"),
-    webhook_tolerance_seconds:
-      String.to_integer(System.get_env("MUX_WEBHOOK_TOLERANCE_SECONDS", "300"))
+    token_id: env!("MUX_TOKEN_ID", :string?, nil),
+    token_secret: env!("MUX_TOKEN_SECRET", :string?, nil),
+    webhook_secret: env!("MUX_WEBHOOK_SECRET", :string?, nil),
+    webhook_tolerance_seconds: env!("MUX_WEBHOOK_TOLERANCE_SECONDS", :integer?, nil) || 300
 end
 
 if config_env() == :dev do
+  config :mux_webhook_receiver, MuxWebhookReceiver.Repo,
+    username: env!("PGUSER", :string?, nil) || "postgres",
+    password: env!("PGPASSWORD", :string?, nil) || "postgres",
+    hostname: env!("PGHOST", :string?, nil) || "localhost"
+
   # Reload browser tabs when matching files change.
   config :mux_webhook_receiver, MuxWebhookReceiverWeb.Endpoint,
     live_reload: [

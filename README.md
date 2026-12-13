@@ -17,9 +17,8 @@ Handled event types: `video.asset.created`, `video.asset.ready`, `video.asset.er
 Requirements: Elixir 1.20 / OTP 29 (see `.tool-versions`) and PostgreSQL.
 
 ```sh
-cp .env.example .env          # then fill in your Mux credentials
-set -a; source .env; set +a   # load them into your shell
-mix setup                     # deps, database, assets
+cp .env.example dev.env   # then fill in your Mux credentials
+mix setup                 # deps, database, assets
 mix phx.server
 ```
 
@@ -34,7 +33,9 @@ Open <http://localhost:4000> for the dashboard.
 | `MUX_WEBHOOK_TOLERANCE_SECONDS` | Optional. Max age of a signed timestamp, in seconds. Default `300`. |
 | `PGUSER`, `PGPASSWORD`, `PGHOST` | Optional. Local Postgres connection (default `postgres`/`postgres`@`localhost`). |
 
-Secrets are only read from the environment (`config/runtime.exs`). `.env` is git-ignored.
+In dev, the app loads `dev.env` itself with [Dotenvy](https://hexdocs.pm/dotenvy) (`config/runtime.exs`); real environment variables still take precedence. Restart the server after editing `dev.env`. In other environments only real environment variables are read. `dev.env` is git-ignored.
+
+The file is deliberately **not** called `.env`. The Mux CLI automatically loads `.env` from the current directory, and the app's `MUX_TOKEN_ID`/`MUX_TOKEN_SECRET` would then override the CLI's own login. For the same reason, don't export these variables in your shell (including via editor features that inject `.env` into terminals).
 
 ## Receiving webhooks locally
 
@@ -54,7 +55,19 @@ ngrok prints a forwarding URL such as `https://abcd-1234.ngrok-free.app`.
 4. Open the new webhook and copy its **signing secret**. Put that value in `MUX_WEBHOOK_SECRET`, then restart the server. Each webhook endpoint has its own secret.
 5. Upload a video to that environment and watch events appear on <http://localhost:4000>.
 
-Mux also documents a CLI-based alternative for local testing (`mux webhooks listen --forward-to …`); see [Listen for webhooks](https://www.mux.com/docs/core/listen-for-webhooks).
+### Alternative: the Mux CLI (no tunnel needed)
+
+The [Mux CLI](https://www.mux.com/docs/integrations/mux-cli) can stream your environment's webhook events and forward them to the local server:
+
+```sh
+mux login   # use a token with System permission (see below)
+mux webhooks listen --forward-to http://localhost:4000/webhooks/mux
+```
+
+- `webhooks listen` uses a System API route, so the token you log the CLI in with needs **System** access. The app's own token only needs Mux Video Read + Write, so use a separate token for the CLI rather than widening the app's.
+- It prints its own signing secret, which **changes every time you start it**. Put it in `MUX_WEBHOOK_SECRET` in `dev.env` and restart `mix phx.server`.
+- If the CLI says it is using `MUX_TOKEN_ID`/`MUX_TOKEN_SECRET` from environment variables, they are either exported in your shell or in a `.env` file in the current directory; `mux auth status` shows which credentials are active.
+- `mux webhooks trigger video.asset.ready --forward-to http://localhost:4000/webhooks/mux` sends a synthetic event without uploading anything.
 
 ### Sending a signed test event by hand
 

@@ -71,6 +71,7 @@ defmodule MuxWebhookReceiver.MixProject do
       {:bandit, "~> 1.5"},
       {:oban, "~> 2.24"},
       {:req, "~> 0.7.5"},
+      {:dotenvy, "~> 1.2"},
       {:mox, "~> 1.3", only: :test},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false}
     ]
